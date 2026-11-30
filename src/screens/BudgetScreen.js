@@ -117,6 +117,11 @@ export default function BudgetScreen({ data, update, onReset }) {
           </View>
         </View>
 
+        <TouchableOpacity style={[ui.btn, { marginBottom: 14 }]} onPress={() => setEditing({ group: 'needs' })} activeOpacity={0.85}>
+          <Ionicons name="add-circle-outline" size={20} color="#fff" style={{ marginRight: 8 }} />
+          <Text style={ui.btnText}>Add your own category</Text>
+        </TouchableOpacity>
+
         {Object.keys(GROUPS).map((g) => {
           const cats = data.categories.filter((c) => c.group === g);
           const sum = cats.reduce((s, c) => s + (c.planned || 0), 0);

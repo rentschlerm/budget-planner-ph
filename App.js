@@ -9,10 +9,10 @@ import { loadData, saveData } from './src/storage';
 import { DEFAULT_DATA } from './src/defaults';
 import { currentMonth, todayISO, peso, uid, inMonth } from './src/utils';
 import { colors, shadow } from './src/theme';
-import { ExpenseModal, Toast } from './src/components';
+import { ExpenseModal, Toast, ReceiptViewer } from './src/components';
 import { KeyboardSafeView } from './src/keyboard';
 import { autoCheckForUpdate } from './src/updater';
-import { pickReceiptImage, readReceipt } from './src/receipt';
+import { pickReceiptImage, readReceipt, keepReceiptImage, deleteReceiptImage } from './src/receipt';
 import HomeScreen from './src/screens/HomeScreen';
 import ExpensesScreen from './src/screens/ExpensesScreen';
 import BudgetScreen from './src/screens/BudgetScreen';
@@ -55,6 +55,7 @@ function Main() {
   const [resetKey, setResetKey] = useState(0);
   const [scanning, setScanning] = useState(false);
   const [toast, setToast] = useState(null);
+  const [viewer, setViewer] = useState(null); // expense whose receipt photo is open
   const toastTimer = useRef(null);
   const dataRef = useRef(null);
   dataRef.current = data;
@@ -96,7 +97,9 @@ function Main() {
   // Saves an expense synchronously so the confirmation can read the updated totals.
   const commitExpense = (exp, toastExtra) => {
     const d = dataRef.current;
-    const exists = d.expenses.some((e) => e.id === exp.id);
+    const prev = d.expenses.find((e) => e.id === exp.id);
+    const exists = !!prev;
+    if (prev && prev.receiptUri && prev.receiptUri !== exp.receiptUri) deleteReceiptImage(prev.receiptUri);
     const next = { ...d, expenses: exists ? d.expenses.map((e) => (e.id === exp.id ? exp : e)) : [exp, ...d.expenses] };
     dataRef.current = next;
     setData(next);
@@ -106,18 +109,47 @@ function Main() {
 
   const saveExpense = (exp) => commitExpense(exp);
 
-  const deleteExpense = (id) => update((d) => ({ ...d, expenses: d.expenses.filter((e) => e.id !== id) }));
+  const deleteExpense = (id) => {
+    const gone = dataRef.current.expenses.find((e) => e.id === id);
+    if (gone && gone.receiptUri) deleteReceiptImage(gone.receiptUri);
+    update((d) => ({ ...d, expenses: d.expenses.filter((e) => e.id !== id) }));
+  };
+
+  const addCategory = (cat) => update((d) => ({ ...d, categories: [...d.categories, cat] }));
+
+  const pickPhoto = async (source) => {
+    try {
+      const uri = await pickReceiptImage(source);
+      return uri ? await keepReceiptImage(uri) : null;
+    } catch (e) {
+      if (e && e.code === 'permission') {
+        Alert.alert('Camera access needed', 'Allow camera access to take receipt photos.', [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Open settings', onPress: () => Linking.openSettings() },
+        ]);
+      }
+      return null;
+    }
+  };
 
   // Snap a receipt → read it on-device → save automatically when we're confident, otherwise ask.
   const scanReceipt = async (source) => {
     setExpenseDraft(null);
     try {
-      const uri = await pickReceiptImage(source);
-      if (!uri) return;
+      const picked = await pickReceiptImage(source);
+      if (!picked) return;
       setScanning(true);
-      const r = await readReceipt(uri, dataRef.current.categories);
+      const uri = await keepReceiptImage(picked);
+      let r;
+      try {
+        r = await readReceipt(uri, dataRef.current.categories);
+      } catch (err) {
+        // OCR failed: still keep the photo and let the user type the amount.
+        r = { amount: null, amountConfident: false, categoryId: null, date: null, merchant: '' };
+      }
       setScanning(false);
       const draft = {
+        receiptUri: uri,
         amount: r.amount || '',
         categoryId: r.categoryId,
         date: r.date || todayISO(),
@@ -185,9 +217,10 @@ function Main() {
             onScan={scanReceipt}
             onAddExpense={(draft) => setExpenseDraft(draft || {})}
             onEditExpense={(e) => setExpenseDraft(e)}
+            onViewReceipt={setViewer}
           />
         )}
-        {tab === 'expenses' && <ExpensesScreen {...shared} onEditExpense={(e) => setExpenseDraft(e)} />}
+        {tab === 'expenses' && <ExpensesScreen {...shared} onEditExpense={(e) => setExpenseDraft(e)} onViewReceipt={setViewer} />}
         {tab === 'budget' && <BudgetScreen {...shared} onReset={resetAll} />}
         {tab === 'movein' && <MoveInScreen {...shared} />}
       </KeyboardSafeView>
@@ -233,7 +266,12 @@ function Main() {
         onSave={saveExpense}
         onDelete={deleteExpense}
         onScan={scanReceipt}
+        onAddCategory={addCategory}
+        onPickPhoto={pickPhoto}
+        onDiscardPhoto={deleteReceiptImage}
       />
+
+      <ReceiptViewer expense={viewer} categories={data.categories} onClose={() => setViewer(null)} />
 
       {scanning ? (
         <View style={styles.scanOverlay}>

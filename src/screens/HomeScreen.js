@@ -1,11 +1,11 @@
-import { ScrollView, View, Text, TouchableOpacity } from 'react-native';
+import { ScrollView, View, Text, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, ui } from '../theme';
 import { peso, inMonth, monthLabel, shiftMonth, currentMonth, prettyDate } from '../utils';
 import { ProgressBar, MonthSwitcher, CatIcon, SectionHeader, EmptyState } from '../components';
 
-export default function HomeScreen({ data, month, setMonth, onAddExpense, onEditExpense, onScan, goTo }) {
+export default function HomeScreen({ data, month, setMonth, onAddExpense, onEditExpense, onScan, onViewReceipt, goTo }) {
   const insets = useSafeAreaInsets();
   const { income, categories, expenses, payFrequency } = data;
   const monthExpenses = expenses.filter((e) => inMonth(e.date, month));
@@ -149,11 +149,15 @@ export default function HomeScreen({ data, month, setMonth, onAddExpense, onEdit
                   <CatIcon category={c} size={40} />
                   <View style={{ flex: 1, marginLeft: 12 }}>
                     <Text style={{ fontSize: 15, fontWeight: '600', color: colors.text }} numberOfLines={1}>{e.note || (c ? c.name : 'Deleted category')}</Text>
-                    <Text style={ui.muted}>
-                      {prettyDate(e.date)}
-                      {e.source === 'receipt' ? '  ·  📷 receipt' : ''}
+                    <Text style={ui.muted} numberOfLines={1}>
+                      {c && e.note ? `${c.name} · ` : ''}{prettyDate(e.date)}
                     </Text>
                   </View>
+                  {e.receiptUri ? (
+                    <TouchableOpacity onPress={() => onViewReceipt(e)} hitSlop={6} style={{ marginRight: 10 }}>
+                      <Image source={{ uri: e.receiptUri }} style={{ width: 32, height: 42, borderRadius: 8, backgroundColor: colors.track }} />
+                    </TouchableOpacity>
+                  ) : null}
                   <Text style={{ fontWeight: '700', color: colors.text }}>-{peso(e.amount)}</Text>
                 </TouchableOpacity>
               );

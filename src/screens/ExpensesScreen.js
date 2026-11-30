@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { ScrollView, View, Text, TouchableOpacity } from 'react-native';
+import { ScrollView, View, Text, TouchableOpacity, Image } from 'react-native';
 import { colors, ui } from '../theme';
 import { peso, inMonth, monthLabel, shiftMonth, prettyDate, todayISO, toISODate } from '../utils';
 import { MonthSwitcher, ScreenHeader, CatIcon, EmptyState, Chip } from '../components';
 
-export default function ExpensesScreen({ data, month, setMonth, onEditExpense }) {
+export default function ExpensesScreen({ data, month, setMonth, onEditExpense, onViewReceipt }) {
   const [filter, setFilter] = useState(null);
   const catById = {};
   data.categories.forEach((c) => (catById[c.id] = c));
@@ -82,8 +82,13 @@ export default function ExpensesScreen({ data, month, setMonth, onEditExpense })
                           <Text style={{ color: colors.text, fontSize: 15, fontWeight: '600' }} numberOfLines={1}>
                             {e.note || (c ? c.name : 'Deleted category')}
                           </Text>
-                          <Text style={ui.muted} numberOfLines={1}>{c ? c.name : 'Deleted category'}{e.source === 'receipt' ? '  ·  📷 receipt' : ''}</Text>
+                          <Text style={ui.muted} numberOfLines={1}>{c ? c.name : 'Deleted category'}</Text>
                         </View>
+                        {e.receiptUri ? (
+                          <TouchableOpacity onPress={() => onViewReceipt(e)} hitSlop={6} style={{ marginRight: 10 }}>
+                            <Image source={{ uri: e.receiptUri }} style={{ width: 34, height: 44, borderRadius: 8, backgroundColor: colors.track }} />
+                          </TouchableOpacity>
+                        ) : null}
                         <Text style={{ fontWeight: '700', color: colors.text, fontSize: 15 }}>-{peso(e.amount, true)}</Text>
                       </TouchableOpacity>
                     );
