@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
-  View, Text, TouchableOpacity, Pressable, Modal, Alert, Animated, Image, ScrollView,
+  View, Text, TouchableOpacity, Pressable, Modal, Alert, Animated, Image, ScrollView, Switch,
 } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, ui } from './theme';
@@ -19,18 +20,49 @@ export function ProgressBar({ value, max, color = colors.primary, height = 8, tr
   );
 }
 
+// Circular progress with anything in the middle.
+export function Ring({ size = 64, stroke = 6, value = 0, max = 1, color = colors.primary, track = colors.track, children }) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const pct = max > 0 ? Math.min(Math.max(value / max, 0), 1) : 0;
+  const over = max > 0 && value > max;
+  const mid = size / 2;
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size} style={{ position: 'absolute', top: 0, left: 0 }}>
+        <Circle cx={mid} cy={mid} r={r} stroke={track} strokeWidth={stroke} fill="none" />
+        {pct > 0 ? (
+          <Circle
+            cx={mid}
+            cy={mid}
+            r={r}
+            stroke={over ? colors.danger : color}
+            strokeWidth={stroke}
+            fill="none"
+            strokeLinecap="round"
+            strokeDasharray={`${c} ${c}`}
+            strokeDashoffset={c * (1 - pct)}
+            transform={`rotate(-90 ${mid} ${mid})`}
+          />
+        ) : null}
+      </Svg>
+      {children}
+    </View>
+  );
+}
+
 // Round tinted badge holding a category emoji.
 export function CatIcon({ category, size = 42 }) {
   const g = (category && GROUPS[category.group]) || null;
   return (
     <View
       style={{
-        width: size, height: size, borderRadius: size / 2.6,
+        width: size, height: size, borderRadius: size / 2,
         backgroundColor: g ? g.soft : colors.track,
         alignItems: 'center', justifyContent: 'center',
       }}
     >
-      <Text style={{ fontSize: size * 0.48 }}>{category ? category.icon : '❔'}</Text>
+      <Text style={{ fontSize: size * 0.46 }}>{category ? category.icon : '❔'}</Text>
     </View>
   );
 }
@@ -47,10 +79,35 @@ export function Chip({ label, active, onPress, color }) {
   );
 }
 
-export function ScreenHeader({ title, subtitle, right }) {
+// Two or three options side by side.
+export function Segmented({ options, value, onChange }) {
+  return (
+    <View style={{ flexDirection: 'row', backgroundColor: colors.track, borderRadius: 16, padding: 4 }}>
+      {options.map((o) => {
+        const active = o.key === value;
+        return (
+          <TouchableOpacity
+            key={o.key}
+            onPress={() => onChange(o.key)}
+            style={{ flex: 1, paddingVertical: 11, borderRadius: 12, alignItems: 'center', backgroundColor: active ? colors.card : 'transparent' }}
+          >
+            <Text style={{ fontWeight: '700', color: active ? colors.text : colors.sub, fontSize: 14 }}>{o.label}</Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+export function ScreenHeader({ title, subtitle, right, onBack }) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={[ui.between, { paddingTop: insets.top + 14, paddingHorizontal: 16, paddingBottom: 14 }]}>
+    <View style={[ui.between, { paddingTop: insets.top + 18, paddingHorizontal: 20, paddingBottom: 18 }]}>
+      {onBack ? (
+        <TouchableOpacity onPress={onBack} hitSlop={12} style={{ marginRight: 12 }}>
+          <Ionicons name="arrow-back" size={24} color={colors.text} />
+        </TouchableOpacity>
+      ) : null}
       <View style={{ flex: 1 }}>
         <Text style={ui.title}>{title}</Text>
         {subtitle ? <Text style={ui.subtitle}>{subtitle}</Text> : null}
@@ -75,13 +132,34 @@ export function SectionHeader({ title, action, onAction }) {
 
 export function EmptyState({ icon, title, text }) {
   return (
-    <View style={{ alignItems: 'center', paddingVertical: 28, paddingHorizontal: 20 }}>
-      <View style={{ width: 64, height: 64, borderRadius: 24, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-        <Ionicons name={icon} size={30} color={colors.primary} />
-      </View>
-      <Text style={[ui.h2, { marginTop: 14 }]}>{title}</Text>
-      {text ? <Text style={[ui.sub, { textAlign: 'center', marginTop: 6 }]}>{text}</Text> : null}
+    <View style={{ alignItems: 'center', paddingVertical: 36, paddingHorizontal: 20 }}>
+      <Ionicons name={icon} size={40} color={colors.muted} />
+      <Text style={[ui.h2, { marginTop: 12, color: colors.sub }]}>{title}</Text>
+      {text ? <Text style={[ui.muted, { textAlign: 'center', marginTop: 4 }]}>{text}</Text> : null}
     </View>
+  );
+}
+
+// A plain list row: icon, label, optional detail or switch.
+export function Row({ icon, label, detail, onPress, danger, toggle, last }) {
+  const body = (
+    <View style={[ui.row, { paddingVertical: 15, borderBottomWidth: last ? 0 : 1, borderBottomColor: colors.track }]}>
+      {typeof icon === 'string' ? <Ionicons name={icon} size={20} color={danger ? colors.danger : colors.sub} /> : icon}
+      <Text style={{ flex: 1, marginLeft: 14, fontSize: 15, fontWeight: '600', color: danger ? colors.danger : colors.text }}>{label}</Text>
+      {detail ? <Text style={[ui.muted, { marginRight: 6 }]}>{detail}</Text> : null}
+      {toggle ? (
+        <Switch value={toggle.value} onValueChange={toggle.onChange} trackColor={{ true: colors.primary, false: colors.border }} thumbColor="#fff" />
+      ) : onPress ? (
+        <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+      ) : null}
+    </View>
+  );
+  return onPress ? (
+    <TouchableOpacity onPress={onPress} activeOpacity={0.6}>
+      {body}
+    </TouchableOpacity>
+  ) : (
+    body
   );
 }
 
@@ -90,22 +168,18 @@ export function SheetModal({ visible, onClose, title, children }) {
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose} statusBarTranslucent>
       <KeyboardSafeView style={{ justifyContent: 'flex-end', paddingTop: insets.top + 24 }}>
-        <Pressable style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(15,23,42,0.45)' }} onPress={onClose} />
-        <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 28, borderTopRightRadius: 28, maxHeight: '100%', flexShrink: 1 }}>
+        <Pressable style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(17,20,24,0.4)' }} onPress={onClose} />
+        <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 32, borderTopRightRadius: 32, maxHeight: '100%', flexShrink: 1 }}>
           <View style={{ alignItems: 'center', paddingTop: 10 }}>
-            <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: colors.border }} />
+            <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border }} />
           </View>
-          <View style={[ui.between, { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 4 }]}>
+          <View style={[ui.between, { paddingHorizontal: 22, paddingTop: 14, paddingBottom: 4 }]}>
             <Text style={[ui.h2, { fontSize: 20 }]}>{title}</Text>
-            <TouchableOpacity
-              onPress={onClose}
-              hitSlop={12}
-              style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.track, alignItems: 'center', justifyContent: 'center' }}
-            >
-              <Ionicons name="close" size={20} color={colors.sub} />
+            <TouchableOpacity onPress={onClose} hitSlop={12}>
+              <Ionicons name="close" size={24} color={colors.muted} />
             </TouchableOpacity>
           </View>
-          <KeyboardScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 24 }}>
+          <KeyboardScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingBottom: insets.bottom + 24 }}>
             {children}
           </KeyboardScrollView>
         </View>
@@ -117,10 +191,10 @@ export function SheetModal({ visible, onClose, title, children }) {
 // Big centred ₱ amount field used in forms.
 export function AmountInput({ value, onChangeText, autoFocus }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 10 }}>
-      <Text style={{ fontSize: 34, fontWeight: '700', color: colors.muted, marginRight: 4 }}>₱</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 14 }}>
+      <Text style={{ fontSize: 32, fontWeight: '600', color: colors.muted, marginRight: 4 }}>₱</Text>
       <Input
-        style={{ fontSize: 44, fontWeight: '800', color: colors.text, minWidth: 80, textAlign: 'center', padding: 0 }}
+        style={{ fontSize: 48, fontWeight: '800', color: colors.text, minWidth: 80, textAlign: 'center', padding: 0, letterSpacing: -1 }}
         value={value}
         onChangeText={onChangeText}
         keyboardType="decimal-pad"
@@ -141,20 +215,17 @@ export function DateStepper({ value, onChange }) {
   const today = todayISO();
   const label = value === today ? 'Today' : value === shiftISO(today, -1) ? 'Yesterday' : prettyDate(value);
   return (
-    <View style={[ui.between, { backgroundColor: '#f8fafc', borderRadius: 14, borderWidth: 1.5, borderColor: colors.border, padding: 6 }]}>
+    <View style={[ui.between, { backgroundColor: colors.bg, borderRadius: 16, padding: 6 }]}>
       <TouchableOpacity onPress={() => onChange(shiftISO(value, -1))} style={{ padding: 8 }} hitSlop={6}>
-        <Ionicons name="chevron-back" size={20} color={colors.primary} />
+        <Ionicons name="chevron-back" size={20} color={colors.text} />
       </TouchableOpacity>
-      <View style={[ui.row]}>
-        <Ionicons name="calendar-outline" size={16} color={colors.sub} />
-        <Text style={{ marginLeft: 8, fontWeight: '700', color: colors.text, fontSize: 15 }}>{label}</Text>
-      </View>
+      <Text style={{ fontWeight: '700', color: colors.text, fontSize: 15 }}>{label}</Text>
       <TouchableOpacity
         onPress={() => value < today && onChange(shiftISO(value, 1))}
-        style={{ padding: 8, opacity: value < today ? 1 : 0.3 }}
+        style={{ padding: 8, opacity: value < today ? 1 : 0.25 }}
         hitSlop={6}
       >
-        <Ionicons name="chevron-forward" size={20} color={colors.primary} />
+        <Ionicons name="chevron-forward" size={20} color={colors.text} />
       </TouchableOpacity>
     </View>
   );
@@ -190,9 +261,9 @@ export function ExpenseModal({ visible, onClose, categories, initial, onSave, on
 
   const save = () => {
     const value = toNumber(amount);
-    if (value <= 0) return Alert.alert('Amount needed', 'Enter how much you spent.');
-    if (!categoryId) return Alert.alert('Pick a category', 'Tap the category this expense belongs to.');
-    if (!isValidISO(date)) return Alert.alert('Check the date', 'That date is not valid.');
+    if (value <= 0) return Alert.alert('Enter an amount');
+    if (!categoryId) return Alert.alert('Pick a category');
+    if (!isValidISO(date)) return Alert.alert('Check the date');
     const base = editing ? initial : {};
     onSave({
       ...base,
@@ -217,51 +288,30 @@ export function ExpenseModal({ visible, onClose, categories, initial, onSave, on
     onClose();
   };
 
-  const scanMsg = scan
-    ? scan.amount
-      ? 'Read from your receipt. Check the amount and category, then save.'
-      : "Couldn't find the total on that receipt. Please type the amount."
-    : null;
-
   return (
-    <SheetModal visible={visible} onClose={close} title={editing ? 'Edit expense' : scan ? 'Check receipt' : 'New expense'}>
+    <SheetModal visible={visible} onClose={close} title={editing ? 'Edit' : scan ? 'Check receipt' : 'Add expense'}>
       {!editing && !scan && onScan ? (
-        <View style={[ui.row, { marginTop: 8 }]}>
-          <TouchableOpacity style={[scanBtn, { marginRight: 10 }]} onPress={() => onScan('camera')} activeOpacity={0.8}>
-            <Ionicons name="camera" size={20} color={colors.primary} />
-            <Text style={scanBtnText}>Scan receipt</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={scanBtn} onPress={() => onScan('library')} activeOpacity={0.8}>
-            <Ionicons name="image-outline" size={20} color={colors.primary} />
-            <Text style={scanBtnText}>From photos</Text>
-          </TouchableOpacity>
+        <View style={[ui.row, { marginTop: 10 }]}>
+          <IconButton icon="camera-outline" label="Scan" onPress={() => onScan('camera')} />
+          <View style={{ width: 10 }} />
+          <IconButton icon="image-outline" label="Photo" onPress={() => onScan('library')} />
         </View>
       ) : null}
 
-      {scanMsg ? (
-        <View style={[ui.row, { marginTop: 8, padding: 12, borderRadius: 14, backgroundColor: scan.amount ? colors.primarySoft : colors.warnSoft }]}>
-          <Ionicons name={scan.amount ? 'receipt-outline' : 'alert-circle-outline'} size={18} color={scan.amount ? colors.primary : colors.warn} />
-          <Text style={{ flex: 1, marginLeft: 8, color: colors.text, fontSize: 13 }}>{scanMsg}</Text>
-        </View>
+      {scan && !scan.amount ? (
+        <Text style={{ textAlign: 'center', color: colors.warn, marginTop: 10, fontWeight: '600' }}>Couldn't read the total — type it in</Text>
       ) : null}
 
       <AmountInput value={amount} onChangeText={setAmount} autoFocus={!editing && !scan} />
 
-      <Text style={[ui.label, { marginTop: 8 }]}>What was it for?</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 }}>
         {categories.map((c) => {
           const active = c.id === categoryId;
           return (
             <TouchableOpacity key={c.id} onPress={() => setCategoryId(c.id)} activeOpacity={0.7} style={{ width: '25%', padding: 4 }}>
-              <View
-                style={{
-                  alignItems: 'center', paddingVertical: 10, paddingHorizontal: 4, borderRadius: 16,
-                  backgroundColor: active ? colors.primarySoft : 'transparent',
-                  borderWidth: 2, borderColor: active ? colors.primary : 'transparent',
-                }}
-              >
-                <CatIcon category={c} size={40} />
-                <Text numberOfLines={2} style={{ fontSize: 11, textAlign: 'center', marginTop: 6, color: active ? colors.primaryDark : colors.sub, fontWeight: active ? '700' : '500' }}>
+              <View style={{ alignItems: 'center', paddingVertical: 8, borderRadius: 18, backgroundColor: active ? colors.text : 'transparent' }}>
+                <CatIcon category={c} size={44} />
+                <Text numberOfLines={1} style={{ fontSize: 11, marginTop: 6, color: active ? '#fff' : colors.sub, fontWeight: active ? '700' : '500' }}>
                   {c.name}
                 </Text>
               </View>
@@ -270,11 +320,11 @@ export function ExpenseModal({ visible, onClose, categories, initial, onSave, on
         })}
         {onAddCategory ? (
           <TouchableOpacity onPress={() => setCreating(true)} activeOpacity={0.7} style={{ width: '25%', padding: 4 }}>
-            <View style={{ alignItems: 'center', paddingVertical: 10, paddingHorizontal: 4 }}>
-              <View style={{ width: 40, height: 40, borderRadius: 15, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
-                <Ionicons name="add" size={22} color={colors.primary} />
+            <View style={{ alignItems: 'center', paddingVertical: 8 }}>
+              <View style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.muted, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="add" size={22} color={colors.sub} />
               </View>
-              <Text style={{ fontSize: 11, textAlign: 'center', marginTop: 6, color: colors.primary, fontWeight: '700' }}>New</Text>
+              <Text style={{ fontSize: 11, marginTop: 6, color: colors.sub, fontWeight: '500' }}>New</Text>
             </View>
           </TouchableOpacity>
         ) : null}
@@ -292,18 +342,17 @@ export function ExpenseModal({ visible, onClose, categories, initial, onSave, on
       ) : null}
 
       {receiptUri ? (
-        <View style={[ui.row, { marginTop: 16, padding: 10, borderRadius: 16, backgroundColor: '#f8fafc', borderWidth: 1.5, borderColor: colors.border }]}>
+        <View style={[ui.row, { marginTop: 14, padding: 10, borderRadius: 18, backgroundColor: colors.bg }]}>
           <TouchableOpacity onPress={() => setViewing(true)} activeOpacity={0.8}>
-            <Image source={{ uri: receiptUri }} style={{ width: 56, height: 72, borderRadius: 10, backgroundColor: colors.track }} />
+            <Image source={{ uri: receiptUri }} style={{ width: 48, height: 62, borderRadius: 10, backgroundColor: colors.track }} />
           </TouchableOpacity>
           <TouchableOpacity style={{ flex: 1, marginLeft: 12 }} onPress={() => setViewing(true)}>
-            <Text style={{ fontWeight: '700', color: colors.text }}>Receipt photo</Text>
-            <Text style={{ color: colors.primary, fontWeight: '600', marginTop: 2 }}>Tap to view</Text>
+            <Text style={{ fontWeight: '700', color: colors.text }}>Receipt</Text>
           </TouchableOpacity>
           <TouchableOpacity
             hitSlop={10}
             onPress={() =>
-              Alert.alert('Remove receipt photo?', 'The expense stays; only the photo is removed.', [
+              Alert.alert('Remove photo?', '', [
                 { text: 'Cancel', style: 'cancel' },
                 { text: 'Remove', style: 'destructive', onPress: () => setReceiptUri(null) },
               ])
@@ -312,52 +361,50 @@ export function ExpenseModal({ visible, onClose, categories, initial, onSave, on
             <Ionicons name="trash-outline" size={20} color={colors.muted} />
           </TouchableOpacity>
         </View>
-      ) : !scan && onPickPhoto ? (
-        <TouchableOpacity
-          style={[ui.row, { marginTop: 14, alignSelf: 'center', padding: 6 }]}
-          onPress={() =>
-            Alert.alert('Attach receipt photo', '', [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'From photos', onPress: async () => { const u = await onPickPhoto('library'); if (u) setReceiptUri(u); } },
-              { text: 'Take photo', onPress: async () => { const u = await onPickPhoto('camera'); if (u) setReceiptUri(u); } },
-            ])
-          }
-        >
-          <Ionicons name="attach" size={18} color={colors.primary} />
-          <Text style={{ color: colors.primary, fontWeight: '700', marginLeft: 4 }}>Attach receipt photo</Text>
-        </TouchableOpacity>
       ) : null}
 
       {more ? (
         <>
-          <Text style={ui.label}>Date</Text>
+          <View style={{ height: 14 }} />
           <DateStepper value={date} onChange={setDate} />
-          <Text style={ui.label}>Note</Text>
-          <Input style={ui.input} value={note} onChangeText={setNote} placeholder="e.g. Meralco bill, Puregold run" placeholderTextColor={colors.muted} />
+          <Input style={[ui.input, { marginTop: 10 }]} value={note} onChangeText={setNote} placeholder="Note" placeholderTextColor={colors.muted} />
+          {!receiptUri && !scan && onPickPhoto ? (
+            <TouchableOpacity
+              style={[ui.row, { marginTop: 12, alignSelf: 'center', padding: 6 }]}
+              onPress={() =>
+                Alert.alert('Attach receipt', '', [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'From photos', onPress: async () => { const u = await onPickPhoto('library'); if (u) setReceiptUri(u); } },
+                  { text: 'Take photo', onPress: async () => { const u = await onPickPhoto('camera'); if (u) setReceiptUri(u); } },
+                ])
+              }
+            >
+              <Ionicons name="attach" size={18} color={colors.sub} />
+              <Text style={{ color: colors.sub, fontWeight: '600', marginLeft: 4 }}>Attach receipt</Text>
+            </TouchableOpacity>
+          ) : null}
         </>
       ) : (
-        <TouchableOpacity onPress={() => setMore(true)} style={[ui.row, { marginTop: 12, alignSelf: 'center', padding: 6 }]} hitSlop={8}>
-          <Text style={{ color: colors.sub, fontWeight: '600' }}>Today · add note or change date</Text>
-          <Ionicons name="chevron-down" size={16} color={colors.sub} style={{ marginLeft: 4 }} />
+        <TouchableOpacity onPress={() => setMore(true)} style={[ui.row, { marginTop: 10, alignSelf: 'center', padding: 6 }]} hitSlop={8}>
+          <Text style={{ color: colors.muted, fontWeight: '600' }}>Today</Text>
+          <Ionicons name="chevron-down" size={14} color={colors.muted} style={{ marginLeft: 4 }} />
         </TouchableOpacity>
       )}
 
-      <TouchableOpacity style={[ui.btn, { marginTop: 20 }]} onPress={save} activeOpacity={0.85}>
-        <Ionicons name="checkmark" size={20} color="#fff" style={{ marginRight: 6 }} />
-        <Text style={ui.btnText}>{editing ? 'Save changes' : 'Save'}</Text>
+      <TouchableOpacity style={[ui.btn, { marginTop: 18 }]} onPress={save} activeOpacity={0.85}>
+        <Text style={ui.btnText}>Save</Text>
       </TouchableOpacity>
       {editing && onDelete ? (
         <TouchableOpacity
-          style={[ui.btnGhost, { marginTop: 10, backgroundColor: colors.dangerSoft, elevation: 0, shadowOpacity: 0 }]}
+          style={{ alignItems: 'center', paddingVertical: 14 }}
           onPress={() =>
-            Alert.alert('Delete expense?', 'This cannot be undone.', [
+            Alert.alert('Delete this?', initial.source === 'payday' ? 'It will be unticked on your payday list too.' : '', [
               { text: 'Cancel', style: 'cancel' },
               { text: 'Delete', style: 'destructive', onPress: () => { onDelete(initial.id); onClose(); } },
             ])
           }
         >
-          <Ionicons name="trash-outline" size={18} color={colors.danger} style={{ marginRight: 6 }} />
-          <Text style={[ui.btnGhostText, { color: colors.danger }]}>Delete</Text>
+          <Text style={{ color: colors.danger, fontWeight: '600' }}>Delete</Text>
         </TouchableOpacity>
       ) : null}
       <ReceiptViewer
@@ -369,31 +416,37 @@ export function ExpenseModal({ visible, onClose, categories, initial, onSave, on
   );
 }
 
-// Inline "new category" form used inside the expense sheet (e.g. "Dog 🐶").
+function IconButton({ icon, label, onPress }) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.8}
+      style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 12, borderRadius: 16, backgroundColor: colors.bg }}
+    >
+      <Ionicons name={icon} size={20} color={colors.text} />
+      <Text style={{ marginLeft: 8, color: colors.text, fontWeight: '700' }}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+// Inline "new category" form used inside the expense sheet.
 function QuickCategory({ onCreate, onCancel }) {
   const [name, setName] = useState('');
-  const [icon, setIcon] = useState('🐶');
+  const [icon, setIcon] = useState('✨');
   const [budget, setBudget] = useState('');
-  const [group, setGroup] = useState('needs');
   const create = () => {
-    if (!name.trim()) return Alert.alert('Name needed', 'e.g. Dog, Gym, Baby');
-    onCreate({ id: uid(), name: name.trim(), icon, group, planned: toNumber(budget) });
+    if (!name.trim()) return Alert.alert('Give it a name');
+    onCreate({ id: uid(), name: name.trim(), icon, group: 'needs', planned: toNumber(budget) });
   };
   return (
-    <View style={{ marginTop: 12, padding: 14, borderRadius: 18, backgroundColor: '#f8fafc', borderWidth: 1.5, borderColor: colors.primarySoft }}>
-      <View style={ui.between}>
-        <Text style={ui.h2}>New category</Text>
-        <TouchableOpacity onPress={onCancel} hitSlop={10}>
-          <Text style={{ color: colors.sub, fontWeight: '600' }}>Cancel</Text>
-        </TouchableOpacity>
-      </View>
-      <View style={[ui.row, { marginTop: 12 }]}>
-        <CatIcon category={{ icon, group }} size={46} />
+    <View style={{ marginTop: 12, padding: 14, borderRadius: 20, backgroundColor: colors.bg }}>
+      <View style={ui.row}>
+        <CatIcon category={{ icon, group: 'needs' }} size={46} />
         <Input
           style={[ui.input, { flex: 1, marginLeft: 10, backgroundColor: '#fff' }]}
           value={name}
           onChangeText={setName}
-          placeholder="Name, e.g. Dog"
+          placeholder="Name"
           placeholderTextColor={colors.muted}
           autoFocus
         />
@@ -403,34 +456,31 @@ function QuickCategory({ onCreate, onCancel }) {
           <TouchableOpacity
             key={i}
             onPress={() => setIcon(i)}
-            style={{
-              width: 42, height: 42, borderRadius: 13, marginRight: 6, alignItems: 'center', justifyContent: 'center',
-              backgroundColor: icon === i ? colors.primarySoft : '#fff', borderWidth: 2, borderColor: icon === i ? colors.primary : colors.track,
-            }}
+            style={{ width: 42, height: 42, borderRadius: 21, marginRight: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: icon === i ? colors.text : '#fff' }}
           >
             <Text style={{ fontSize: 20 }}>{i}</Text>
           </TouchableOpacity>
         ))}
       </ScrollView>
-      <View style={[ui.row, { marginTop: 10, flexWrap: 'wrap' }]}>
-        {Object.keys(GROUPS).map((g) => (
-          <Chip key={g} label={GROUPS[g].label} active={group === g} color={GROUPS[g].color} onPress={() => setGroup(g)} />
-        ))}
-      </View>
-      <View style={[ui.row, ui.input, { paddingVertical: 2, backgroundColor: '#fff' }]}>
+      <View style={[ui.row, ui.input, { paddingVertical: 2, backgroundColor: '#fff', marginTop: 10 }]}>
         <Text style={{ fontSize: 16, fontWeight: '700', color: colors.muted, marginRight: 6 }}>₱</Text>
         <Input
           style={{ flex: 1, fontSize: 16, color: colors.text, paddingVertical: 10 }}
           value={budget}
           onChangeText={setBudget}
           keyboardType="decimal-pad"
-          placeholder="Monthly budget (optional)"
+          placeholder="Monthly budget"
           placeholderTextColor={colors.muted}
         />
       </View>
-      <TouchableOpacity style={[ui.btn, { marginTop: 12, paddingVertical: 12 }]} onPress={create} activeOpacity={0.85}>
-        <Text style={ui.btnText}>Add category</Text>
-      </TouchableOpacity>
+      <View style={[ui.row, { marginTop: 12 }]}>
+        <TouchableOpacity style={[ui.btnGhost, { flex: 1, marginRight: 8, paddingVertical: 12 }]} onPress={onCancel}>
+          <Text style={ui.btnGhostText}>Cancel</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[ui.btn, { flex: 1, paddingVertical: 12 }]} onPress={create} activeOpacity={0.85}>
+          <Text style={ui.btnText}>Add</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
@@ -459,7 +509,7 @@ export function ReceiptViewer({ expense, categories, onClose }) {
         >
           <Ionicons name="close" size={24} color="#fff" />
         </TouchableOpacity>
-        <View style={[ui.row, { backgroundColor: 'rgba(15,23,42,0.92)', padding: 16, paddingBottom: insets.bottom + 16 }]}>
+        <View style={[ui.row, { backgroundColor: 'rgba(17,20,24,0.92)', padding: 16, paddingBottom: insets.bottom + 16 }]}>
           <CatIcon category={cat} size={44} />
           <View style={{ flex: 1, marginLeft: 12 }}>
             <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }} numberOfLines={1}>{cat ? cat.name : 'No category'}</Text>
@@ -474,12 +524,6 @@ export function ReceiptViewer({ expense, categories, onClose }) {
   );
 }
 
-const scanBtn = {
-  flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-  paddingVertical: 12, borderRadius: 14, backgroundColor: colors.primarySoft,
-};
-const scanBtnText = { marginLeft: 8, color: colors.primaryDark, fontWeight: '700' };
-
 // Small message that slides up from the bottom, with an optional action (e.g. "Edit").
 export function Toast({ toast, onAction, bottom }) {
   const [anim] = useState(() => new Animated.Value(0));
@@ -491,11 +535,11 @@ export function Toast({ toast, onAction, bottom }) {
     <Animated.View
       pointerEvents="box-none"
       style={{
-        position: 'absolute', left: 16, right: 16, bottom,
+        position: 'absolute', left: 20, right: 20, bottom,
         opacity: anim, transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [20, 0] }) }],
       }}
     >
-      <View style={[ui.row, { backgroundColor: colors.text, borderRadius: 16, paddingVertical: 12, paddingHorizontal: 14 }]}>
+      <View style={[ui.row, { backgroundColor: colors.text, borderRadius: 18, paddingVertical: 13, paddingHorizontal: 16 }]}>
         <Ionicons name={toast.icon || 'checkmark-circle'} size={20} color="#5eead4" />
         <Text style={{ flex: 1, color: '#fff', marginLeft: 10, fontSize: 14 }}>{toast.message}</Text>
         {toast.actionLabel ? (
@@ -508,17 +552,15 @@ export function Toast({ toast, onAction, bottom }) {
   );
 }
 
-export function MonthSwitcher({ label, onPrev, onNext, light }) {
-  const fg = light ? '#fff' : colors.text;
-  const bg = light ? 'rgba(255,255,255,0.16)' : colors.card;
+export function MonthSwitcher({ label, onPrev, onNext }) {
   return (
-    <View style={[ui.between, { backgroundColor: bg, borderRadius: 14, padding: 4 }]}>
-      <TouchableOpacity onPress={onPrev} hitSlop={8} style={{ padding: 8 }}>
-        <Ionicons name="chevron-back" size={18} color={fg} />
+    <View style={ui.row}>
+      <TouchableOpacity onPress={onPrev} hitSlop={8} style={{ padding: 6 }}>
+        <Ionicons name="chevron-back" size={18} color={colors.sub} />
       </TouchableOpacity>
-      <Text style={{ fontSize: 15, fontWeight: '700', color: fg }}>{label}</Text>
-      <TouchableOpacity onPress={onNext} hitSlop={8} style={{ padding: 8 }}>
-        <Ionicons name="chevron-forward" size={18} color={fg} />
+      <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text, minWidth: 70, textAlign: 'center' }}>{label}</Text>
+      <TouchableOpacity onPress={onNext} hitSlop={8} style={{ padding: 6 }}>
+        <Ionicons name="chevron-forward" size={18} color={colors.sub} />
       </TouchableOpacity>
     </View>
   );

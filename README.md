@@ -3,13 +3,14 @@
 An Expo (React Native) budget app for moving out and living on your own in the Philippines. It runs on Android and iOS.
 
 ## Features
-- **Home:** income, spent, and what's left for the month. Shows a per-payday split (1st–15th and 16th–end), a 50/30/20 check, and per-category progress bars. Tap a category to log spending in it.
-- **Expenses:** month-by-month history grouped by day. Tap an entry to edit or delete it.
-- **Budget:** set your take-home pay and pay schedule (15th & 30th or monthly). Add, edit or delete categories with an icon and a Needs/Wants/Savings type.
-- **Move-in fund:** checklist of one-time costs (advance rent, deposit, bed, rice cooker, Lalamove…). It tracks how much is paid or saved and estimates how many months it will take to fund the rest.
-- Everything is saved on the phone (AsyncStorage). No account or internet needed.
+Budget Planner and Sahod are now one app, with a simple, minimalist design.
 
-The starter amounts are placeholders. Change them to your real rent, bills and salary.
+- **Home:** one ring showing what's left this month and how much you can spend per day. Every category is a small ring; tap one to log spending.
+- **Payday** (from Sahod): the list of things you set aside each payday (rent, bills, savings, or any category you choose), with the account each one goes to. Ticking an item logs that amount as an expense in its category, so your budget updates by itself. Unticking removes it. Includes a 🔥 streak and payday reminders.
+- **History:** month by month, grouped by day. Payday entries show a ✓ badge. Tap one to edit or delete it.
+- **Plan:** pay, paydays (any two days, or monthly), categories, and the Needs / Wants / Savings split. Move-in fund, reminders, updates and reset are here too.
+- **+ button:** add an expense, or scan a receipt.
+- Everything is saved on the phone. No account or internet needed.
 
 ## Run it
 ```bash
@@ -45,9 +46,11 @@ When it finishes (about 10–20 min), EAS shows a link and QR code. Open it on y
 
 ## Project layout
 ```
-App.js                  tabs, state, add-expense button
+App.js                  tabs, state, add button, payday ticks
 src/defaults.js         starter categories & move-in checklist
+src/payday.js           paydays, checklist amounts, streak
+src/notify.js           payday reminders
 src/storage.js          AsyncStorage save/load
-src/components.js       progress bar, modals, chips
-src/screens/            Home, Expenses, Budget, Move-in
+src/components.js       rings, sheets, rows, chips
+src/screens/            Home, Payday, History, Plan, Move-in, Setup
 ```

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, ui } from '../theme';
 import { buildPlan, buildMoveIn } from '../defaults';
 import { peso, toNumber } from '../utils';
-import { CatIcon } from '../components';
+import { CatIcon, Segmented } from '../components';
 
 // Three quick questions → a complete plan. Everything can be changed later in Plan.
 export default function SetupScreen({ data, onFinish }) {
@@ -21,7 +21,11 @@ export default function SetupScreen({ data, onFinish }) {
   const rentN = toNumber(rent);
   const billsN = toNumber(bills);
   const plan = buildPlan(payN, rentN, billsN);
-  const tight = payN > 0 && rentN + billsN > payN * 0.7;
+
+  // Keep the payday ticks and account names the user already set up.
+  const keep = {};
+  (data.categories || []).forEach((c) => (keep[c.id] = c));
+  const merged = plan.map((c) => (keep[c.id] ? { ...c, payday: keep[c.id].payday, account: keep[c.id].account } : c));
 
   const finish = () =>
     onFinish({
@@ -29,8 +33,8 @@ export default function SetupScreen({ data, onFinish }) {
       setupDone: true,
       income: payN,
       payFrequency: freq,
-      categories: plan,
-      moveIn: buildMoveIn(rentN),
+      categories: merged,
+      moveIn: data.moveIn && data.moveIn.some((i) => i.paid) ? data.moveIn : buildMoveIn(rentN),
     });
 
   const skip = () => onFinish({ ...data, setupDone: true });
@@ -40,82 +44,68 @@ export default function SetupScreen({ data, onFinish }) {
   return (
     <KeyboardSafeView style={{ backgroundColor: colors.bg }}>
       <KeyboardScrollView contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 16, paddingHorizontal: 24, paddingBottom: Math.max(insets.bottom, 12) + 12 }}>
-        {/* Progress dots */}
-        <View style={[ui.between, { marginBottom: 32 }]}>
+        <View style={[ui.between, { marginBottom: 36 }]}>
           <View style={ui.row}>
             {[0, 1, 2, 3].map((i) => (
-              <View key={i} style={{ width: i === step ? 22 : 8, height: 8, borderRadius: 4, marginRight: 6, backgroundColor: i <= step ? colors.primary : colors.border }} />
+              <View key={i} style={{ width: i === step ? 22 : 6, height: 6, borderRadius: 3, marginRight: 6, backgroundColor: i <= step ? colors.text : colors.border }} />
             ))}
           </View>
           {step < 3 ? (
             <TouchableOpacity onPress={skip} hitSlop={10}>
-              <Text style={{ color: colors.sub, fontWeight: '600' }}>Skip</Text>
+              <Text style={{ color: colors.muted, fontWeight: '600' }}>Skip</Text>
             </TouchableOpacity>
           ) : null}
         </View>
 
         {step === 0 ? (
           <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-            <View style={{ width: 96, height: 96, borderRadius: 30, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginBottom: 24 }}>
-              <Ionicons name="wallet" size={48} color="#fff" />
-            </View>
-            <Text style={[ui.title, { textAlign: 'center' }]}>Plan your money{'\n'}in 1 minute</Text>
-            <Text style={[ui.sub, { textAlign: 'center', marginTop: 12, lineHeight: 21 }]}>
-              Answer 3 quick questions and we'll build your monthly budget. After that, just snap your receipts.
-            </Text>
+            <Text style={{ fontSize: 72 }}>💰</Text>
+            <Text style={[ui.title, { textAlign: 'center', marginTop: 18 }]}>Plan your money{'\n'}in 1 minute</Text>
+            <Text style={[ui.sub, { textAlign: 'center', marginTop: 10 }]}>3 questions. That's it.</Text>
           </View>
         ) : null}
 
         {step === 1 ? (
-          <Question
-            icon="cash-outline"
-            title="How much do you take home each month?"
-            hint="Your salary after SSS, PhilHealth, Pag-IBIG and tax."
-          >
+          <Question emoji="💵" title="Monthly take-home pay">
             <BigMoney value={pay} onChange={setPay} placeholder="25,000" />
-            <View style={{ flexDirection: 'row', backgroundColor: colors.track, borderRadius: 14, padding: 4, marginTop: 20 }}>
-              {[
-                { key: 'semi-monthly', label: 'Paid 15th & 30th' },
-                { key: 'monthly', label: 'Paid once a month' },
-              ].map((o) => (
-                <TouchableOpacity
-                  key={o.key}
-                  onPress={() => setFreq(o.key)}
-                  style={{ flex: 1, paddingVertical: 11, borderRadius: 11, alignItems: 'center', backgroundColor: freq === o.key ? colors.card : 'transparent' }}
-                >
-                  <Text style={{ fontWeight: '700', color: freq === o.key ? colors.primary : colors.sub, fontSize: 13 }}>{o.label}</Text>
-                </TouchableOpacity>
-              ))}
+            <View style={{ marginTop: 24 }}>
+              <Segmented
+                options={[
+                  { key: 'semi-monthly', label: 'Twice a month' },
+                  { key: 'monthly', label: 'Monthly' },
+                ]}
+                value={freq}
+                onChange={setFreq}
+              />
             </View>
           </Question>
         ) : null}
 
         {step === 2 ? (
-          <Question icon="home-outline" title="What are your fixed costs?" hint="Rough numbers are fine. You can change them anytime.">
-            <Text style={ui.label}>Monthly rent</Text>
-            <MoneyField value={rent} onChange={setRent} placeholder="7,000" />
-            <Text style={ui.label}>Bills — electricity, water, internet, load</Text>
-            <MoneyField value={bills} onChange={setBills} placeholder="3,500" />
+          <Question emoji="🏠" title="Rent and bills">
+            <MoneyField emoji="🏠" value={rent} onChange={setRent} placeholder="Rent" />
+            <MoneyField emoji="💡" value={bills} onChange={setBills} placeholder="Bills" />
             {rentN + billsN >= payN && payN > 0 ? (
-              <Text style={{ color: colors.danger, marginTop: 12, fontWeight: '600' }}>That's more than your take-home pay of {peso(payN)}.</Text>
-            ) : tight ? (
-              <Text style={{ color: colors.warn, marginTop: 12 }}>Heads up: rent and bills take over 70% of your pay. Budget will be tight.</Text>
+              <Text style={{ color: colors.danger, marginTop: 12, fontWeight: '600' }}>More than your pay of {peso(payN)}</Text>
             ) : null}
           </Question>
         ) : null}
 
         {step === 3 ? (
-          <Question icon="sparkles-outline" title="Here's your plan" hint={`About ${peso(Math.max(payN - rentN - billsN, 0) / 30)} a day for everything after rent and bills.`}>
-            <View style={[ui.card, { marginTop: 8, paddingVertical: 6 }]}>
-              {plan.map((c, i) => (
-                <View key={c.id} style={[ui.row, { paddingVertical: 9, borderTopWidth: i ? 1 : 0, borderTopColor: colors.track }]}>
-                  <CatIcon category={c} size={34} />
-                  <Text style={{ flex: 1, marginLeft: 12, color: colors.text, fontSize: 15 }} numberOfLines={1}>{c.name}</Text>
-                  <Text style={{ fontWeight: '700', color: colors.text }}>{peso(c.planned)}</Text>
+          <Question emoji="✨" title="Your plan">
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5 }}>
+              {merged.map((c) => (
+                <View key={c.id} style={{ width: '50%', padding: 5 }}>
+                  <View style={[ui.row, { backgroundColor: colors.card, borderRadius: 18, padding: 10 }]}>
+                    <CatIcon category={c} size={34} />
+                    <View style={{ marginLeft: 10, flex: 1 }}>
+                      <Text style={{ fontSize: 12, color: colors.muted }} numberOfLines={1}>{c.name}</Text>
+                      <Text style={{ fontWeight: '800', color: colors.text }}>{peso(c.planned)}</Text>
+                    </View>
+                  </View>
                 </View>
               ))}
             </View>
-            <Text style={[ui.muted, { textAlign: 'center' }]}>You can fine-tune any of these in the Plan tab.</Text>
           </Question>
         ) : null}
 
@@ -128,10 +118,10 @@ export default function SetupScreen({ data, onFinish }) {
           <TouchableOpacity
             disabled={!canNext}
             onPress={() => (step === 3 ? finish() : setStep(step + 1))}
-            style={[ui.btn, { flex: 1, opacity: canNext ? 1 : 0.4 }]}
+            style={[ui.btn, { flex: 1, opacity: canNext ? 1 : 0.3 }]}
             activeOpacity={0.85}
           >
-            <Text style={ui.btnText}>{step === 0 ? "Let's go" : step === 3 ? 'Looks good — start!' : 'Next'}</Text>
+            <Text style={ui.btnText}>{step === 0 ? 'Start' : step === 3 ? 'Done' : 'Next'}</Text>
           </TouchableOpacity>
         </View>
       </KeyboardScrollView>
@@ -139,14 +129,11 @@ export default function SetupScreen({ data, onFinish }) {
   );
 }
 
-function Question({ icon, title, hint, children }) {
+function Question({ emoji, title, children }) {
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ width: 52, height: 52, borderRadius: 18, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
-        <Ionicons name={icon} size={26} color={colors.primary} />
-      </View>
-      <Text style={[ui.title, { fontSize: 26 }]}>{title}</Text>
-      <Text style={[ui.sub, { marginTop: 6, marginBottom: 16 }]}>{hint}</Text>
+      <Text style={{ fontSize: 40 }}>{emoji}</Text>
+      <Text style={[ui.title, { fontSize: 26, marginTop: 10, marginBottom: 16 }]}>{title}</Text>
       {children}
     </View>
   );
@@ -154,10 +141,10 @@ function Question({ icon, title, hint, children }) {
 
 function BigMoney({ value, onChange, placeholder }) {
   return (
-    <View style={[ui.row, { borderBottomWidth: 2, borderBottomColor: colors.primary, paddingBottom: 6, marginTop: 12 }]}>
-      <Text style={{ fontSize: 36, fontWeight: '700', color: colors.muted, marginRight: 8 }}>₱</Text>
+    <View style={[ui.row, { borderBottomWidth: 2, borderBottomColor: colors.text, paddingBottom: 6, marginTop: 12 }]}>
+      <Text style={{ fontSize: 34, fontWeight: '600', color: colors.muted, marginRight: 8 }}>₱</Text>
       <Input
-        style={{ flex: 1, fontSize: 40, fontWeight: '800', color: colors.text, padding: 0 }}
+        style={{ flex: 1, fontSize: 42, fontWeight: '800', color: colors.text, padding: 0, letterSpacing: -1 }}
         value={value}
         onChangeText={onChange}
         keyboardType="decimal-pad"
@@ -169,12 +156,13 @@ function BigMoney({ value, onChange, placeholder }) {
   );
 }
 
-function MoneyField({ value, onChange, placeholder }) {
+function MoneyField({ emoji, value, onChange, placeholder }) {
   return (
-    <View style={[ui.row, ui.input, { paddingVertical: 2 }]}>
-      <Text style={{ fontSize: 20, fontWeight: '700', color: colors.muted, marginRight: 6 }}>₱</Text>
+    <View style={[ui.row, { backgroundColor: colors.card, borderRadius: 18, paddingHorizontal: 16, marginBottom: 10 }]}>
+      <Text style={{ fontSize: 22, marginRight: 12 }}>{emoji}</Text>
+      <Text style={{ fontSize: 20, fontWeight: '600', color: colors.muted, marginRight: 4 }}>₱</Text>
       <Input
-        style={{ flex: 1, fontSize: 20, fontWeight: '700', color: colors.text, paddingVertical: 10 }}
+        style={{ flex: 1, fontSize: 20, fontWeight: '700', color: colors.text, paddingVertical: 16 }}
         value={value}
         onChangeText={onChange}
         keyboardType="decimal-pad"

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ScrollView, View, Text, TouchableOpacity, Image } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, ui } from '../theme';
 import { peso, inMonth, monthLabel, shiftMonth, prettyDate, todayISO, toISODate } from '../utils';
 import { MonthSwitcher, ScreenHeader, CatIcon, EmptyState, Chip } from '../components';
@@ -31,72 +32,62 @@ export default function ExpensesScreen({ data, month, setMonth, onEditExpense, o
 
   return (
     <View style={ui.screen}>
-      <ScreenHeader title="History" subtitle="Tap an entry to edit or delete it" />
+      <ScreenHeader
+        title="History"
+        right={<MonthSwitcher label={monthLabel(month).replace(/^(\w{3})\w*/, '$1')} onPrev={() => setMonth(shiftMonth(month, -1))} onNext={() => setMonth(shiftMonth(month, 1))} />}
+      />
       <ScrollView contentContainerStyle={ui.content} showsVerticalScrollIndicator={false}>
-        <MonthSwitcher label={monthLabel(month)} onPrev={() => setMonth(shiftMonth(month, -1))} onNext={() => setMonth(shiftMonth(month, 1))} />
-
-        <View style={[ui.card, { marginTop: 14, backgroundColor: colors.primary }]}>
-          <Text style={{ color: '#ccfbf1', fontSize: 13, fontWeight: '600' }}>
-            {filter && catById[filter] ? `Spent on ${catById[filter].name}` : 'Total spent'}
-          </Text>
-          <Text style={{ color: '#fff', fontSize: 30, fontWeight: '800', marginTop: 2 }}>{peso(total, true)}</Text>
-          <Text style={{ color: '#ccfbf1', fontSize: 13, marginTop: 2 }}>
-            {list.length} expense{list.length === 1 ? '' : 's'}
-          </Text>
-        </View>
+        <Text style={{ fontSize: 34, fontWeight: '800', color: colors.text, letterSpacing: -1 }}>{peso(total)}</Text>
+        <Text style={[ui.muted, { marginBottom: 16 }]}>{filter && catById[filter] ? catById[filter].name : 'spent'}</Text>
 
         {usedCats.length > 1 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 6 }} contentContainerStyle={{ paddingRight: 16 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8, marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20 }}>
             <Chip label="All" active={!filter} onPress={() => setFilter(null)} />
             {usedCats.map((c) => (
-              <Chip key={c.id} label={`${c.icon} ${c.name}`} active={filter === c.id} onPress={() => setFilter(filter === c.id ? null : c.id)} />
+              <Chip key={c.id} label={c.icon} active={filter === c.id} onPress={() => setFilter(filter === c.id ? null : c.id)} />
             ))}
           </ScrollView>
         ) : null}
 
         {byDate.length === 0 ? (
-          <View style={ui.card}>
-            <EmptyState icon="receipt-outline" title="Nothing here yet" text="Tap the + button to log what you spend." />
-          </View>
+          <EmptyState icon="receipt-outline" title="Nothing yet" text="Tap + to add one" />
         ) : (
-          byDate.map((group) => {
-            const dayTotal = group.items.reduce((s, e) => s + e.amount, 0);
-            return (
-              <View key={group.date} style={{ marginBottom: 6 }}>
-                <View style={[ui.between, { paddingHorizontal: 4, marginBottom: 8, marginTop: 6 }]}>
-                  <Text style={{ fontWeight: '700', color: colors.sub, fontSize: 13 }}>{dayLabel(group.date).toUpperCase()}</Text>
-                  <Text style={[ui.muted, { fontWeight: '600' }]}>{peso(dayTotal, true)}</Text>
-                </View>
-                <View style={[ui.card, { paddingVertical: 4 }]}>
-                  {group.items.map((e, i) => {
-                    const c = catById[e.categoryId];
-                    return (
-                      <TouchableOpacity
-                        key={e.id}
-                        onPress={() => onEditExpense(e)}
-                        style={[ui.row, { paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: colors.track }]}
-                        activeOpacity={0.6}
-                      >
+          byDate.map((group) => (
+            <View key={group.date}>
+              <Text style={[ui.label, { marginTop: 14 }]}>{dayLabel(group.date).toUpperCase()}</Text>
+              <View style={[ui.card, { paddingVertical: 4 }]}>
+                {group.items.map((e, i) => {
+                  const c = catById[e.categoryId];
+                  return (
+                    <TouchableOpacity
+                      key={e.id}
+                      onPress={() => onEditExpense(e)}
+                      style={[ui.row, { paddingVertical: 12, borderTopWidth: i ? 1 : 0, borderTopColor: colors.track }]}
+                      activeOpacity={0.6}
+                    >
+                      <View>
                         <CatIcon category={c} size={40} />
-                        <View style={{ flex: 1, marginLeft: 12, paddingRight: 8 }}>
-                          <Text style={{ color: colors.text, fontSize: 15, fontWeight: '600' }} numberOfLines={1}>
-                            {e.note || (c ? c.name : 'Deleted category')}
-                          </Text>
-                          <Text style={ui.muted} numberOfLines={1}>{c ? c.name : 'Deleted category'}</Text>
-                        </View>
-                        {e.receiptUri ? (
-                          <TouchableOpacity onPress={() => onViewReceipt(e)} hitSlop={6} style={{ marginRight: 10 }}>
-                            <Image source={{ uri: e.receiptUri }} style={{ width: 34, height: 44, borderRadius: 8, backgroundColor: colors.track }} />
-                          </TouchableOpacity>
+                        {e.source === 'payday' || e.source === 'receipt' ? (
+                          <View style={{ position: 'absolute', right: -3, bottom: -3, width: 18, height: 18, borderRadius: 9, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' }}>
+                            <Ionicons name={e.source === 'payday' ? 'checkmark-circle' : 'receipt'} size={14} color={e.source === 'payday' ? colors.primary : colors.sub} />
+                          </View>
                         ) : null}
-                        <Text style={{ fontWeight: '700', color: colors.text, fontSize: 15 }}>-{peso(e.amount, true)}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                      </View>
+                      <Text style={{ flex: 1, marginLeft: 14, color: colors.text, fontSize: 15, fontWeight: '600', paddingRight: 8 }} numberOfLines={1}>
+                        {e.note || (c ? c.name : 'Deleted category')}
+                      </Text>
+                      {e.receiptUri ? (
+                        <TouchableOpacity onPress={() => onViewReceipt(e)} hitSlop={6} style={{ marginRight: 10 }}>
+                          <Image source={{ uri: e.receiptUri }} style={{ width: 30, height: 40, borderRadius: 6, backgroundColor: colors.track }} />
+                        </TouchableOpacity>
+                      ) : null}
+                      <Text style={{ fontWeight: '700', color: colors.text, fontSize: 15 }}>{peso(e.amount, !Number.isInteger(e.amount))}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
-            );
-          })
+            </View>
+          ))
         )}
       </ScrollView>
     </View>

@@ -15,7 +15,12 @@
         "foregroundImage": "./assets/adaptive-foreground.png",
         "backgroundImage": "./assets/adaptive-background.png",
         "backgroundColor": "#0f766e"
-      }
+      },
+      "permissions": [
+        "POST_NOTIFICATIONS",
+        "RECEIVE_BOOT_COMPLETED",
+        "VIBRATE"
+      ]
     },
     "ios": {
       "supportsTablet": true,
@@ -40,6 +45,12 @@
           "cameraPermission": "Budget Planner uses the camera to scan your receipts.",
           "photosPermission": "Budget Planner reads photos of receipts you choose.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#0F766E"
         }
       ]
     ]

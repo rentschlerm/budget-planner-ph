@@ -8,10 +8,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { loadData, saveData } from './src/storage';
 import { DEFAULT_DATA } from './src/defaults';
 import { currentMonth, todayISO, peso, uid, inMonth } from './src/utils';
-import { colors, shadow } from './src/theme';
+import { colors } from './src/theme';
 import { ExpenseModal, Toast, ReceiptViewer } from './src/components';
 import { KeyboardSafeView } from './src/keyboard';
 import { autoCheckForUpdate } from './src/updater';
+import * as Haptics from 'expo-haptics';
+import { currentCutoff, pendingCount } from './src/payday';
+import { askPermission, syncReminders } from './src/notify';
+import PaydayScreen from './src/screens/PaydayScreen';
 import { pickReceiptImage, readReceipt, keepReceiptImage, deleteReceiptImage } from './src/receipt';
 import HomeScreen from './src/screens/HomeScreen';
 import ExpensesScreen from './src/screens/ExpensesScreen';
@@ -23,10 +27,10 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const TABS = [
   { key: 'home', label: 'Home', icon: 'home' },
-  { key: 'expenses', label: 'History', icon: 'receipt' },
+  { key: 'payday', label: 'Payday', icon: 'checkmark-circle' },
   { key: 'add', label: '', icon: 'add' }, // centre add button
-  { key: 'budget', label: 'Plan', icon: 'wallet' },
-  { key: 'movein', label: 'Move-in', icon: 'cube' },
+  { key: 'expenses', label: 'History', icon: 'time' },
+  { key: 'budget', label: 'Plan', icon: 'pie-chart' },
 ];
 
 const fresh = () => JSON.parse(JSON.stringify(DEFAULT_DATA));
@@ -35,6 +39,13 @@ const fresh = () => JSON.parse(JSON.stringify(DEFAULT_DATA));
 function migrate(stored) {
   const d = { ...fresh(), ...stored };
   if (stored.setupDone === undefined) d.setupDone = (stored.expenses || []).length > 0;
+  if (!Array.isArray(d.paydays) || d.paydays.length !== 2) d.paydays = [15, 30];
+  if (!d.payChecks) d.payChecks = {};
+  if (d.reminders === undefined) d.reminders = true;
+  // First run after the Sahod merge: put rent, bills and savings on the payday list.
+  if (!d.categories.some((c) => c.payday !== undefined)) {
+    d.categories = d.categories.map((c) => ({ ...c, payday: c.id === 'rent' || c.id === 'bills' || c.group === 'savings' }));
+  }
   return d;
 }
 
@@ -56,17 +67,24 @@ function Main() {
   const [scanning, setScanning] = useState(false);
   const [toast, setToast] = useState(null);
   const [viewer, setViewer] = useState(null); // expense whose receipt photo is open
+  const [moveInOpen, setMoveInOpen] = useState(false);
   const toastTimer = useRef(null);
   const dataRef = useRef(null);
   dataRef.current = data;
 
   useEffect(() => {
     loadData().then((stored) => {
-      setData(stored ? migrate(stored) : fresh());
+      const d = stored ? migrate(stored) : fresh();
+      setData(d);
       SplashScreen.hideAsync().catch(() => {});
+      if (d.setupDone && d.reminders) askPermission().then(() => syncReminders(d));
       autoCheckForUpdate();
     });
   }, []);
+
+  useEffect(() => {
+    if (data) syncReminders(data);
+  }, [data]);
 
   const update = useCallback((fn) => {
     setData((prev) => {
@@ -112,7 +130,65 @@ function Main() {
   const deleteExpense = (id) => {
     const gone = dataRef.current.expenses.find((e) => e.id === id);
     if (gone && gone.receiptUri) deleteReceiptImage(gone.receiptUri);
-    update((d) => ({ ...d, expenses: d.expenses.filter((e) => e.id !== id) }));
+    update((d) => ({ ...d, expenses: d.expenses.filter((e) => e.id !== id), payChecks: unlink(d.payChecks, id) }));
+  };
+
+  // Payday checklist: ticking logs the amount as a real expense; unticking removes it.
+  const togglePayday = (cutoff, item) => {
+    const d = dataRef.current;
+    const cat = item.category;
+    const forCutoff = { ...((d.payChecks || {})[cutoff.key] || {}) };
+    if (item.done) {
+      Alert.alert('Untick?', `Removes ${peso(item.amount)} from ${cat.name}.`, [
+        { text: 'Keep', style: 'cancel' },
+        {
+          text: 'Untick',
+          style: 'destructive',
+          onPress: () => {
+            const id = forCutoff[cat.id];
+            delete forCutoff[cat.id];
+            update((x) => ({ ...x, expenses: x.expenses.filter((e) => e.id !== id), payChecks: { ...x.payChecks, [cutoff.key]: forCutoff } }));
+          },
+        },
+      ]);
+      return;
+    }
+    const exp = {
+      id: uid(),
+      categoryId: cat.id,
+      amount: item.amount,
+      note: cat.account ? `Payday → ${cat.account}` : 'Payday',
+      date: todayISO(),
+      source: 'payday',
+      cutoffKey: cutoff.key,
+    };
+    forCutoff[cat.id] = exp.id;
+    const next = {
+      ...d,
+      expenses: [exp, ...d.expenses],
+      payChecks: { ...d.payChecks, [cutoff.key]: forCutoff },
+      streakStart: d.streakStart || cutoff.key,
+    };
+    dataRef.current = next;
+    setData(next);
+    saveData(next);
+    const left = pendingCount(next, cutoff);
+    (left === 0
+      ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
+    ).catch(() => {});
+    showToast({ message: left === 0 ? 'Payday done 🎉' : `${peso(exp.amount)} → ${cat.name}`, icon: 'checkmark-circle' });
+  };
+
+  const toggleReminders = async (on) => {
+    if (on && !(await askPermission())) {
+      Alert.alert('Notifications are off', 'Allow notifications for this app in your phone settings.', [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Open settings', onPress: () => Linking.openSettings() },
+      ]);
+      return;
+    }
+    update((d) => ({ ...d, reminders: on }));
   };
 
   const addCategory = (cat) => update((d) => ({ ...d, categories: [...d.categories, cat] }));
@@ -183,9 +259,10 @@ function Main() {
     saveData(d);
     setResetKey((k) => k + 1);
     setTab('home');
+    setMoveInOpen(false);
   };
 
-  if (!data) return <View style={{ flex: 1, backgroundColor: colors.primary }} />;
+  if (!data) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
 
   if (!data.setupDone) {
     return (
@@ -197,6 +274,7 @@ function Main() {
             setData(d);
             saveData(d);
             setTab('home');
+            if (d.reminders) askPermission();
           }}
         />
       </>
@@ -205,24 +283,24 @@ function Main() {
 
   const shared = { data, update, month, setMonth };
   const tabBarHeight = 64 + Math.max(insets.bottom, 10);
+  const paydayDue = pendingCount(data, currentCutoff(new Date(), data)) > 0;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <StatusBar style={tab === 'home' ? 'light' : 'dark'} />
+      <StatusBar style="dark" />
       <KeyboardSafeView key={resetKey}>
-        {tab === 'home' && (
-          <HomeScreen
-            {...shared}
-            goTo={setTab}
-            onScan={scanReceipt}
-            onAddExpense={(draft) => setExpenseDraft(draft || {})}
-            onEditExpense={(e) => setExpenseDraft(e)}
-            onViewReceipt={setViewer}
-          />
+        {moveInOpen ? (
+          <MoveInScreen {...shared} onBack={() => setMoveInOpen(false)} />
+        ) : (
+          <>
+            {tab === 'home' && <HomeScreen {...shared} goTo={setTab} onAddExpense={(draft) => setExpenseDraft(draft || {})} />}
+            {tab === 'payday' && <PaydayScreen {...shared} onToggle={togglePayday} />}
+            {tab === 'expenses' && <ExpensesScreen {...shared} onEditExpense={(e) => setExpenseDraft(e)} onViewReceipt={setViewer} />}
+            {tab === 'budget' && (
+              <BudgetScreen {...shared} onReset={resetAll} onOpenMoveIn={() => setMoveInOpen(true)} onToggleReminders={toggleReminders} />
+            )}
+          </>
         )}
-        {tab === 'expenses' && <ExpensesScreen {...shared} onEditExpense={(e) => setExpenseDraft(e)} onViewReceipt={setViewer} />}
-        {tab === 'budget' && <BudgetScreen {...shared} onReset={resetAll} />}
-        {tab === 'movein' && <MoveInScreen {...shared} />}
       </KeyboardSafeView>
 
       <Toast
@@ -241,18 +319,27 @@ function Main() {
             return (
               <View key="add" style={styles.tab}>
                 <TouchableOpacity style={styles.addBtn} onPress={() => setExpenseDraft({})} activeOpacity={0.85} accessibilityLabel="Add expense">
-                  <Ionicons name="add" size={32} color="#fff" />
+                  <Ionicons name="add" size={30} color="#fff" />
                 </TouchableOpacity>
               </View>
             );
           }
           const active = t.key === tab;
           return (
-            <TouchableOpacity key={t.key} style={styles.tab} onPress={() => setTab(t.key)} activeOpacity={0.7}>
-              <View style={[styles.iconPill, active && { backgroundColor: colors.primarySoft }]}>
-                <Ionicons name={active ? t.icon : `${t.icon}-outline`} size={22} color={active ? colors.primary : colors.muted} />
+            <TouchableOpacity
+              key={t.key}
+              style={styles.tab}
+              onPress={() => {
+                setMoveInOpen(false);
+                setTab(t.key);
+              }}
+              activeOpacity={0.7}
+            >
+              <View>
+                <Ionicons name={active ? t.icon : `${t.icon}-outline`} size={24} color={active ? colors.text : colors.muted} />
+                {t.key === 'payday' && paydayDue ? <View style={styles.dot} /> : null}
               </View>
-              <Text style={[styles.tabLabel, active && { color: colors.primary, fontWeight: '700' }]}>{t.label}</Text>
+              <Text style={[styles.tabLabel, active && { color: colors.text, fontWeight: '700' }]}>{t.label}</Text>
             </TouchableOpacity>
           );
         })}
@@ -277,8 +364,7 @@ function Main() {
         <View style={styles.scanOverlay}>
           <View style={styles.scanBox}>
             <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={{ marginTop: 14, fontSize: 16, fontWeight: '700', color: colors.text }}>Reading your receipt…</Text>
-            <Text style={{ marginTop: 4, color: colors.muted, fontSize: 13 }}>This happens on your phone</Text>
+            <Text style={{ marginTop: 14, fontSize: 16, fontWeight: '700', color: colors.text }}>Reading…</Text>
           </View>
         </View>
       ) : null}
@@ -286,35 +372,44 @@ function Main() {
   );
 }
 
+// Drops a deleted expense from the payday ticks so its item shows as not done.
+function unlink(payChecks, expenseId) {
+  const out = {};
+  Object.keys(payChecks || {}).forEach((k) => {
+    const row = { ...payChecks[k] };
+    Object.keys(row).forEach((cid) => {
+      if (row[cid] === expenseId) delete row[cid];
+    });
+    out[k] = row;
+  });
+  return out;
+}
+
 const styles = StyleSheet.create({
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: '#fff',
-    paddingTop: 8,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    ...shadow,
-    elevation: 12,
+    backgroundColor: colors.card,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
   },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  iconPill: { paddingHorizontal: 16, paddingVertical: 4, borderRadius: 999 },
-  tabLabel: { fontSize: 11, color: colors.muted, marginTop: 2 },
+  tabLabel: { fontSize: 11, color: colors.muted, marginTop: 3 },
+  dot: { position: 'absolute', top: -1, right: -3, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.danger, borderWidth: 2, borderColor: colors.card },
   addBtn: {
-    width: 58,
-    height: 58,
-    borderRadius: 20,
-    backgroundColor: colors.primary,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: colors.text,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -30,
+    marginTop: -26,
     borderWidth: 4,
     borderColor: colors.bg,
-    ...shadow,
-    elevation: 8,
   },
   scanOverlay: {
     position: 'absolute', top: 0, bottom: 0, left: 0, right: 0,
-    backgroundColor: 'rgba(15,23,42,0.5)', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(17,20,24,0.45)', alignItems: 'center', justifyContent: 'center',
   },
-  scanBox: { backgroundColor: '#fff', borderRadius: 24, paddingVertical: 28, paddingHorizontal: 36, alignItems: 'center' },
+  scanBox: { backgroundColor: '#fff', borderRadius: 28, paddingVertical: 28, paddingHorizontal: 40, alignItems: 'center' },
 });
