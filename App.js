@@ -6,7 +6,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { Ionicons } from '@expo/vector-icons';
 
 import { loadData, saveData } from './src/storage';
-import { DEFAULT_DATA } from './src/defaults';
+import { DEFAULT_DATA, defaultBuckets } from './src/defaults';
 import { currentMonth, todayISO, peso, uid, inMonth } from './src/utils';
 import { colors } from './src/theme';
 import { ExpenseModal, Toast, ReceiptViewer } from './src/components';
@@ -39,12 +39,16 @@ const fresh = () => JSON.parse(JSON.stringify(DEFAULT_DATA));
 function migrate(stored) {
   const d = { ...fresh(), ...stored };
   if (stored.setupDone === undefined) d.setupDone = (stored.expenses || []).length > 0;
-  if (!Array.isArray(d.paydays) || d.paydays.length !== 2) d.paydays = [15, 30];
+  if (!Array.isArray(d.paydays) || d.paydays.length !== 2) d.paydays = [7, 22];
   if (!d.payChecks) d.payChecks = {};
   if (d.reminders === undefined) d.reminders = true;
-  // First run after the Sahod merge: put rent, bills and savings on the payday list.
-  if (!d.categories.some((c) => c.payday !== undefined)) {
-    d.categories = d.categories.map((c) => ({ ...c, payday: c.id === 'rent' || c.id === 'bills' || c.group === 'savings' }));
+  // Switch to Sahod's 5-bucket split (replaces the short-lived category-based list).
+  if (d.bucketsVersion !== 2) {
+    d.buckets = defaultBuckets().map((b) => ({ ...b, categoryId: d.categories.some((c) => c.id === b.categoryId) ? b.categoryId : null }));
+    d.payChecks = {};
+    d.streakStart = null;
+    d.bucketsVersion = 2;
+    if (d.paydays[0] === 15 && d.paydays[1] === 30) d.paydays = [7, 22];
   }
   return d;
 }
@@ -133,39 +137,44 @@ function Main() {
     update((d) => ({ ...d, expenses: d.expenses.filter((e) => e.id !== id), payChecks: unlink(d.payChecks, id) }));
   };
 
-  // Payday checklist: ticking logs the amount as a real expense; unticking removes it.
+  // Payday split: ticking a bucket logs the transfer in History. Buckets linked to a
+  // budget category (e.g. Savings) also count toward that category. Unticking removes it.
   const togglePayday = (cutoff, item) => {
     const d = dataRef.current;
-    const cat = item.category;
+    const b = item.bucket;
     const forCutoff = { ...((d.payChecks || {})[cutoff.key] || {}) };
     if (item.done) {
-      Alert.alert('Untick?', `Removes ${peso(item.amount)} from ${cat.name}.`, [
-        { text: 'Keep', style: 'cancel' },
+      Alert.alert('Undo this transfer?', `Removes ${peso(item.amount)} from ${b.name}.`, [
+        { text: 'Keep it', style: 'cancel' },
         {
-          text: 'Untick',
+          text: 'Undo',
           style: 'destructive',
           onPress: () => {
-            const id = forCutoff[cat.id];
-            delete forCutoff[cat.id];
+            const id = forCutoff[b.id];
+            delete forCutoff[b.id];
             update((x) => ({ ...x, expenses: x.expenses.filter((e) => e.id !== id), payChecks: { ...x.payChecks, [cutoff.key]: forCutoff } }));
           },
         },
       ]);
       return;
     }
-    const exp = {
+    const linked = b.categoryId && d.categories.some((c) => c.id === b.categoryId) ? b.categoryId : null;
+    const entry = {
       id: uid(),
-      categoryId: cat.id,
+      categoryId: linked,
+      bucketId: b.id,
+      transfer: !linked, // not spending; shown in History only
       amount: item.amount,
-      note: cat.account ? `Payday → ${cat.account}` : 'Payday',
+      note: b.account ? `${b.name} → ${b.account}` : b.name,
       date: todayISO(),
+      at: new Date().toISOString(),
       source: 'payday',
       cutoffKey: cutoff.key,
     };
-    forCutoff[cat.id] = exp.id;
+    forCutoff[b.id] = entry.id;
     const next = {
       ...d,
-      expenses: [exp, ...d.expenses],
+      expenses: [entry, ...d.expenses],
       payChecks: { ...d.payChecks, [cutoff.key]: forCutoff },
       streakStart: d.streakStart || cutoff.key,
     };
@@ -177,7 +186,16 @@ function Main() {
       ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
       : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
     ).catch(() => {});
-    showToast({ message: left === 0 ? 'Payday done 🎉' : `${peso(exp.amount)} → ${cat.name}`, icon: 'checkmark-circle' });
+    showToast({ message: left === 0 ? 'You paid yourself first 🎉' : `${peso(entry.amount)} → ${b.account || b.name}`, icon: 'checkmark-circle' });
+  };
+
+  // Payday transfers in History: tapping one offers to undo it instead of the expense form.
+  const editEntry = (e) => {
+    if (!e.transfer) return setExpenseDraft(e);
+    Alert.alert(e.note || 'Transfer', `${peso(e.amount)} · logged from your payday list`, [
+      { text: 'Close', style: 'cancel' },
+      { text: 'Undo transfer', style: 'destructive', onPress: () => deleteExpense(e.id) },
+    ]);
   };
 
   const toggleReminders = async (on) => {
@@ -295,7 +313,7 @@ function Main() {
           <>
             {tab === 'home' && <HomeScreen {...shared} goTo={setTab} onAddExpense={(draft) => setExpenseDraft(draft || {})} />}
             {tab === 'payday' && <PaydayScreen {...shared} onToggle={togglePayday} />}
-            {tab === 'expenses' && <ExpensesScreen {...shared} onEditExpense={(e) => setExpenseDraft(e)} onViewReceipt={setViewer} />}
+            {tab === 'expenses' && <ExpensesScreen {...shared} onEditExpense={editEntry} onViewReceipt={setViewer} />}
             {tab === 'budget' && (
               <BudgetScreen {...shared} onReset={resetAll} onOpenMoveIn={() => setMoveInOpen(true)} onToggleReminders={toggleReminders} />
             )}

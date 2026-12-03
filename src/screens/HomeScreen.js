@@ -10,7 +10,7 @@ import { checklist, currentCutoff } from '../payday';
 export default function HomeScreen({ data, month, setMonth, onAddExpense, goTo }) {
   const insets = useSafeAreaInsets();
   const { income, categories, expenses } = data;
-  const monthExpenses = expenses.filter((e) => inMonth(e.date, month));
+  const monthExpenses = expenses.filter((e) => !e.transfer && inMonth(e.date, month));
   const spent = monthExpenses.reduce((s, e) => s + e.amount, 0);
   const left = income - spent;
 
@@ -64,7 +64,7 @@ export default function HomeScreen({ data, month, setMonth, onAddExpense, goTo }
             <View style={[ui.row, { marginTop: 6 }]}>
               {items.map((i) => (
                 <View
-                  key={i.category.id}
+                  key={i.bucket.id}
                   style={{ width: 8, height: 8, borderRadius: 4, marginRight: 5, backgroundColor: i.done ? '#5eead4' : 'rgba(255,255,255,0.25)' }}
                 />
               ))}

@@ -10,7 +10,7 @@ export const shortDate = (d) => `${MONTHS[d.getMonth()]} ${d.getDate()}`;
 
 // Days of the month you get paid, sorted. Monthly pay = one payday.
 export function paydaysOf(data) {
-  const days = Array.isArray(data.paydays) && data.paydays.length === 2 ? data.paydays : [15, 30];
+  const days = Array.isArray(data.paydays) && data.paydays.length === 2 ? data.paydays : [7, 22];
   const sorted = [...days].map((n) => Math.min(Math.max(Math.round(n) || 1, 1), 31)).sort((a, b) => a - b);
   return data.payFrequency === 'monthly' ? [sorted[1]] : sorted;
 }
@@ -65,22 +65,41 @@ export function cutoffFromKey(key, data) {
   return makeCutoff(y, m - 1, i, paydaysOf(data));
 }
 
-// How much of a category's monthly plan goes out on this payday.
-// Two paydays: half each (the second half takes the odd peso). One payday: all of it.
-export function shareFor(planned, cutoff, count) {
-  if (count <= 1) return planned;
-  const first = Math.round(planned / 2);
-  return cutoff.index === 1 ? first : planned - first;
+// One paycheck: monthly pay ÷ number of paydays, in whole pesos (₱21,250 → ₱10,625).
+export function paycheck(data) {
+  return Math.round((Number(data.income) || 0) / paydaysOf(data).length);
+}
+
+// Splits a paycheck by percent with the largest-remainder method, so the parts always add up
+// to the exact paycheck: ₱10,625 at 55/15/15/10/5 → 5,844 / 1,594 / 1,594 / 1,062 / 531.
+export function allocate(total, buckets) {
+  const raw = buckets.map((b) => {
+    const exact = (total * (Number(b.percent) || 0)) / 100;
+    const floor = Math.floor(exact + 1e-9);
+    return { id: b.id, floor, frac: exact - floor };
+  });
+  const pctSum = buckets.reduce((s, b) => s + (Number(b.percent) || 0), 0);
+  let leftover = pctSum === 100 ? Math.round(total - raw.reduce((s, r) => s + r.floor, 0)) : 0;
+  [...raw].sort((a, b) => b.frac - a.frac).forEach((r) => {
+    if (leftover > 0 && r.frac > 1e-9) {
+      r.floor += 1;
+      leftover -= 1;
+    }
+  });
+  const out = {};
+  raw.forEach((r) => (out[r.id] = r.floor));
+  return out;
 }
 
 export function checklist(data, cutoff) {
-  const count = paydaysOf(data).length;
+  const buckets = data.buckets || [];
+  const split = allocate(paycheck(data), buckets);
   const checks = (data.payChecks || {})[cutoff.key] || {};
-  return data.categories
-    .filter((c) => c.payday && c.planned > 0)
-    .map((c) => {
-      const exp = checks[c.id] ? data.expenses.find((e) => e.id === checks[c.id]) : null;
-      return { category: c, amount: exp ? exp.amount : shareFor(c.planned, cutoff, count), expense: exp || null, done: !!exp };
+  return buckets
+    .filter((b) => split[b.id] > 0)
+    .map((b) => {
+      const entry = checks[b.id] ? data.expenses.find((e) => e.id === checks[b.id]) : null;
+      return { bucket: b, amount: entry ? entry.amount : split[b.id], entry: entry || null, done: !!entry };
     });
 }
 

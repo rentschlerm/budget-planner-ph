@@ -6,14 +6,14 @@ export const GROUPS = {
 
 // A short, simple starter list. Users can add more in the Plan tab.
 export const SIMPLE_CATEGORIES = [
-  { id: 'rent', name: 'Rent', icon: '🏠', group: 'needs', payday: true },
-  { id: 'bills', name: 'Bills', icon: '💡', group: 'needs', payday: true },
+  { id: 'rent', name: 'Rent', icon: '🏠', group: 'needs' },
+  { id: 'bills', name: 'Bills', icon: '💡', group: 'needs' },
   { id: 'groceries', name: 'Groceries', icon: '🛒', group: 'needs' },
   { id: 'transport', name: 'Transport', icon: '🚌', group: 'needs' },
   { id: 'food', name: 'Eating out', icon: '🍜', group: 'wants' },
   { id: 'personal', name: 'Personal', icon: '🧴', group: 'needs' },
   { id: 'fun', name: 'Fun', icon: '🎉', group: 'wants' },
-  { id: 'savings', name: 'Savings', icon: '🐷', group: 'savings', payday: true },
+  { id: 'savings', name: 'Savings', icon: '🐷', group: 'savings' },
 ];
 
 function round50(n) {
@@ -50,18 +50,32 @@ export function buildMoveIn(rent) {
   ];
 }
 
+// Sahod's 5 buckets. Percent of each paycheck; must total 100.
+// categoryId links a bucket to a budget category: ticking it then counts as money set aside there.
+export function defaultBuckets() {
+  return [
+    { id: 'essentials', name: 'Rent, Food & Transport', icon: '🏠', color: '#2563EB', percent: 55, account: 'BPI EF account', categoryId: null },
+    { id: 'shortTerm', name: 'Short-Term Goals', icon: '🛡️', color: '#0D9488', percent: 15, account: 'Maya Savings', categoryId: 'savings' },
+    { id: 'longTerm', name: 'Long-Term Goals', icon: '📈', color: '#7C3AED', percent: 15, account: 'Maribank', categoryId: 'savings' },
+    { id: 'debt', name: 'Debt Payments', icon: '💳', color: '#EA580C', percent: 10, account: 'BDO', categoryId: null },
+    { id: 'guiltFree', name: 'Guilt-Free Money', icon: '😊', color: '#DB2777', percent: 5, account: 'BPI Payroll', categoryId: null },
+  ];
+}
+
 export const DEFAULT_DATA = {
   version: 2,
   setupDone: false,
   income: 25000,
   payFrequency: 'semi-monthly', // 'semi-monthly' (two paydays) or 'monthly'
-  paydays: [15, 30], // days of the month; monthly pay uses the second one
+  paydays: [7, 22], // days of the month; monthly pay uses the second one
   categories: buildPlan(25000, 7000, 3500),
   expenses: [], // { id, categoryId, amount, note, date: 'YYYY-MM-DD', source?: 'receipt' }
   moveInSaved: 0,
   moveIn: buildMoveIn(7000),
-  // Payday checklist (merged from Sahod). cutoffKey -> categoryId -> expenseId
-  payChecks: {},
+  // Payday split (from Sahod): each paycheck is split across these buckets.
+  buckets: defaultBuckets(),
+  payChecks: {}, // cutoffKey -> bucketId -> entryId
+  bucketsVersion: 2,
   streakStart: null, // first cutoff tracked; streak counts from here
   reminders: true,
 };

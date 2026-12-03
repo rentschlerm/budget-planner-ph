@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, Alert, ScrollView, Switch } from 'react-native';
+import { View, Text, TouchableOpacity, Alert, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, ui } from '../theme';
 import { GROUPS, ICON_CHOICES } from '../defaults';
@@ -93,7 +93,6 @@ export default function BudgetScreen({ data, update, onReset, onOpenMoveIn, onTo
             >
               <CatIcon category={c} size={38} />
               <Text style={{ fontSize: 15, color: colors.text, flex: 1, marginLeft: 12 }} numberOfLines={1}>{c.name}</Text>
-              {c.payday ? <Text style={{ fontSize: 13, marginRight: 8 }}>💸</Text> : null}
               <Text style={{ fontWeight: '700', color: colors.text }}>{peso(c.planned)}</Text>
             </TouchableOpacity>
           ))}
@@ -150,13 +149,13 @@ const ordinal = (n) => {
 function PaySheet({ visible, onClose, data, update }) {
   const [income, setIncome] = useState('');
   const [freq, setFreq] = useState('semi-monthly');
-  const [days, setDays] = useState([15, 30]);
+  const [days, setDays] = useState([7, 22]);
 
   useEffect(() => {
     if (visible) {
       setIncome(data.income ? String(data.income) : '');
       setFreq(data.payFrequency || 'semi-monthly');
-      setDays(Array.isArray(data.paydays) && data.paydays.length === 2 ? [...data.paydays] : [15, 30]);
+      setDays(Array.isArray(data.paydays) && data.paydays.length === 2 ? [...data.paydays] : [7, 22]);
     }
   }, [visible]);
 
@@ -220,8 +219,6 @@ function CategoryModal({ visible, category, onClose, onSave, onDelete }) {
   const [icon, setIcon] = useState('✨');
   const [planned, setPlanned] = useState('');
   const [group, setGroup] = useState('needs');
-  const [payday, setPayday] = useState(false);
-  const [account, setAccount] = useState('');
   const [pickIcon, setPickIcon] = useState(false);
 
   useEffect(() => {
@@ -230,15 +227,13 @@ function CategoryModal({ visible, category, onClose, onSave, onDelete }) {
       setIcon((category && category.icon) || '✨');
       setPlanned(category && category.planned ? String(category.planned) : '');
       setGroup((category && category.group) || 'needs');
-      setPayday(!!(category && category.payday));
-      setAccount((category && category.account) || '');
       setPickIcon(false);
     }
   }, [visible]);
 
   const save = () => {
     if (!name.trim()) return Alert.alert('Give it a name');
-    onSave({ ...(isNew ? {} : category), id: isNew ? uid() : category.id, name: name.trim(), icon, planned: toNumber(planned), group, payday, account: account.trim() });
+    onSave({ ...(isNew ? {} : category), id: isNew ? uid() : category.id, name: name.trim(), icon, planned: toNumber(planned), group });
     onClose();
   };
 
@@ -278,21 +273,6 @@ function CategoryModal({ visible, category, onClose, onSave, onDelete }) {
           <Chip key={g} label={GROUPS[g].label} active={group === g} color={GROUPS[g].color} onPress={() => setGroup(g)} />
         ))}
       </View>
-
-      <View style={[ui.row, { marginTop: 14, backgroundColor: colors.bg, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10 }]}>
-        <Text style={{ fontSize: 18 }}>💸</Text>
-        <Text style={{ flex: 1, marginLeft: 10, fontWeight: '600', color: colors.text }}>On payday list</Text>
-        <Switch value={payday} onValueChange={setPayday} trackColor={{ true: colors.primary, false: colors.border }} thumbColor="#fff" />
-      </View>
-      {payday ? (
-        <Input
-          style={[ui.input, { marginTop: 8 }]}
-          value={account}
-          onChangeText={setAccount}
-          placeholder="Send to… (GCash, Maya, BPI)"
-          placeholderTextColor={colors.muted}
-        />
-      ) : null}
 
       <TouchableOpacity style={[ui.btn, { marginTop: 22 }]} onPress={save} activeOpacity={0.85}>
         <Text style={ui.btnText}>Save</Text>

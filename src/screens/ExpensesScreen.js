@@ -9,6 +9,8 @@ export default function ExpensesScreen({ data, month, setMonth, onEditExpense, o
   const [filter, setFilter] = useState(null);
   const catById = {};
   data.categories.forEach((c) => (catById[c.id] = c));
+  const bucketById = {};
+  (data.buckets || []).forEach((b) => (bucketById[b.id] = b));
 
   const monthList = data.expenses.filter((e) => inMonth(e.date, month));
   const usedCats = data.categories.filter((c) => monthList.some((e) => e.categoryId === c.id));
@@ -23,7 +25,7 @@ export default function ExpensesScreen({ data, month, setMonth, onEditExpense, o
     else byDate.push({ date: e.date, items: [e] });
   });
 
-  const total = list.reduce((s, e) => s + e.amount, 0);
+  const total = list.filter((e) => !e.transfer).reduce((s, e) => s + e.amount, 0);
   const today = todayISO();
   const y = new Date();
   y.setDate(y.getDate() - 1);
@@ -57,7 +59,8 @@ export default function ExpensesScreen({ data, month, setMonth, onEditExpense, o
               <Text style={[ui.label, { marginTop: 14 }]}>{dayLabel(group.date).toUpperCase()}</Text>
               <View style={[ui.card, { paddingVertical: 4 }]}>
                 {group.items.map((e, i) => {
-                  const c = catById[e.categoryId];
+                  const bk = e.transfer ? bucketById[e.bucketId] : null;
+                  const c = bk ? { icon: bk.icon, group: 'savings' } : catById[e.categoryId];
                   return (
                     <TouchableOpacity
                       key={e.id}
@@ -74,14 +77,14 @@ export default function ExpensesScreen({ data, month, setMonth, onEditExpense, o
                         ) : null}
                       </View>
                       <Text style={{ flex: 1, marginLeft: 14, color: colors.text, fontSize: 15, fontWeight: '600', paddingRight: 8 }} numberOfLines={1}>
-                        {e.note || (c ? c.name : 'Deleted category')}
+                        {e.note || (catById[e.categoryId] ? catById[e.categoryId].name : bk ? bk.name : 'Deleted category')}
                       </Text>
                       {e.receiptUri ? (
                         <TouchableOpacity onPress={() => onViewReceipt(e)} hitSlop={6} style={{ marginRight: 10 }}>
                           <Image source={{ uri: e.receiptUri }} style={{ width: 30, height: 40, borderRadius: 6, backgroundColor: colors.track }} />
                         </TouchableOpacity>
                       ) : null}
-                      <Text style={{ fontWeight: '700', color: colors.text, fontSize: 15 }}>{peso(e.amount, !Number.isInteger(e.amount))}</Text>
+                      <Text style={{ fontWeight: '700', color: e.transfer ? colors.muted : colors.text, fontSize: 15 }}>{peso(e.amount, !Number.isInteger(e.amount))}</Text>
                     </TouchableOpacity>
                   );
                 })}

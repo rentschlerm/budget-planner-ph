@@ -22,10 +22,7 @@ export default function SetupScreen({ data, onFinish }) {
   const billsN = toNumber(bills);
   const plan = buildPlan(payN, rentN, billsN);
 
-  // Keep the payday ticks and account names the user already set up.
-  const keep = {};
-  (data.categories || []).forEach((c) => (keep[c.id] = c));
-  const merged = plan.map((c) => (keep[c.id] ? { ...c, payday: keep[c.id].payday, account: keep[c.id].account } : c));
+  const merged = plan;
 
   const finish = () =>
     onFinish({
